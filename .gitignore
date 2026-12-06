@@ -1,0 +1,8 @@
+node_modules/
+.venv/
+dist/
+__pycache__/
+*.db
+.pytest_cache/
+*.log
+report/SEMAC_Report_check.pdf

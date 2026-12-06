@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: semac
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: SEMAC_SECRET
+        generateValue: true
