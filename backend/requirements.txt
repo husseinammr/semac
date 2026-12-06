@@ -5,3 +5,4 @@ bcrypt
 pyjwt
 pytest
 httpx
+psycopg2-binary
