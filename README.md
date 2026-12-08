@@ -124,3 +124,13 @@ docker run -p 8000:8000 semac
 ## الأمان قبل النشر العلني
 - كلمة المرور التجريبية `demo1234` معروفة للجميع؛ لا تضع بيانات حقيقية أبداً. الموقع للعرض التعليمي فقط.
 - يُولَّد `SEMAC_SECRET` تلقائياً على Render، فلا تعتمد على المفتاح الافتراضي في الكود.
+
+
+<!-- author-footer -->
+---
+
+<div align="center">
+
+**Developed by [Hussein Ammar](https://github.com/husseinammr)** · حسين عمار
+
+</div>
