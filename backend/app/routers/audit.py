@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from ..db import get_db
@@ -12,9 +12,9 @@ router = APIRouter(prefix="/api/audit", tags=["audit"])
 aud = require_roles("auditor")
 
 
-def rec(r: AuditLog) -> dict:
-    return {"id": r.id, "ts": r.ts, "actor_id": r.actor_id, "actor_name": r.actor_name, "patient_code": r.patient_code,
-            "event": r.event, "details": r.details, "hash": r.hash, "prev_hash": r.prev_hash}
+def rec(r: AuditLog, depts: dict) -> dict:
+    return {"id": r.id, "ts": r.ts, "actor_id": r.actor_id, "actor_name": r.actor_name, "actor_department": depts.get(r.actor_id, ""),
+            "patient_code": r.patient_code, "event": r.event, "details": r.details, "hash": r.hash, "prev_hash": r.prev_hash}
 
 
 @router.get("")
@@ -31,33 +31,52 @@ def list_logs(actor_id: int | None = None, patient: str = "", event: str = "", d
         qy = qy.filter(AuditLog.ts >= date_from)
     if date_to:
         qy = qy.filter(AuditLog.ts <= date_to + "T23:59:59Z")
-    return [rec(r) for r in qy.order_by(AuditLog.id.desc()).limit(500).all()]
+    depts = {x.id: x.department for x in db.query(User).all()}
+    return [rec(r, depts) for r in qy.order_by(AuditLog.id.desc()).limit(500).all()]
 
 
 @router.get("/actors")
 def actors(u: User = Depends(aud), db: Session = Depends(get_db)):
-    return [{"id": x.id, "name": x.full_name} for x in db.query(User).filter(User.role.in_(["doctor", "emergency_doctor"])).all()]
+    return [{"id": x.id, "name": x.full_name, "department": x.department}
+            for x in db.query(User).filter(User.role.in_(["doctor", "emergency_doctor"])).all()]
+
+
+def _clusters(rows, limit: int):
+    """Sliding 1-hour window: yield (first_row, count) for each burst with at least `limit` events."""
+    rows = sorted(rows, key=lambda r: r.ts)
+    times = [datetime.fromisoformat(r.ts.rstrip("Z")) for r in rows]
+    i = 0
+    while i < len(rows):
+        j = i
+        while j + 1 < len(rows) and times[j + 1] - times[i] <= timedelta(hours=1):
+            j += 1
+        if j - i + 1 >= limit:
+            yield rows[i], j - i + 1
+            i = j + 1
+        else:
+            i += 1
 
 
 @router.get("/alerts")
 def alerts(u: User = Depends(aud), db: Session = Depends(get_db)):
-    since = (utcnow() - timedelta(hours=1)).isoformat() + "Z"
-    out = []
+    """Suspicious patterns over the last 7 days: >3 emergency activations or >=3 denials within one hour."""
+    since = (utcnow() - timedelta(days=7)).isoformat() + "Z"
     recent = db.query(AuditLog).filter(AuditLog.ts >= since).all()
     by: dict = {}
     for r in recent:
-        if r.event == "emergency_activated":
-            by.setdefault(("em", r.actor_name), []).append(r)
-        elif r.event == "access_denied":
-            by.setdefault(("den", r.actor_name), []).append(r)
-    for (kind, name), rows in by.items():
-        if kind == "em" and len(rows) > 3:
-            out.append({"severity": "high", "title": "إفراط في الوصول الطارئ",
-                        "message": f"{name} فعّل الطوارئ {len(rows)} مرات خلال ساعة (الحد 3)"})
-        if kind == "den" and len(rows) >= 3:
-            out.append({"severity": "medium", "title": "محاولات وصول مرفوضة متكررة",
-                        "message": f"{name}: {len(rows)} محاولات مرفوضة خلال ساعة"})
-    return out
+        if r.event in ("emergency_activated", "access_denied"):
+            by.setdefault((r.event, r.actor_name), []).append(r)
+    out = []
+    for (event, name), rows in by.items():
+        if event == "emergency_activated":
+            for first, n in _clusters(rows, 4):
+                out.append({"severity": "high", "title": "إفراط في الوصول الطارئ", "when": first.ts,
+                            "message": f"{name} فعّل الطوارئ {n} مرات خلال ساعة (الحد 3) — بدءاً من {first.ts[:16].replace('T', ' ')}"})
+        else:
+            for first, n in _clusters(rows, 3):
+                out.append({"severity": "medium", "title": "محاولات وصول مرفوضة متكررة", "when": first.ts,
+                            "message": f"{name}: {n} محاولات مرفوضة خلال ساعة — بدءاً من {first.ts[:16].replace('T', ' ')}"})
+    return sorted(out, key=lambda a: a["when"], reverse=True)
 
 
 @router.get("/verify")

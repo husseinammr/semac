@@ -19,6 +19,16 @@ class Base(DeclarativeBase):
     pass
 
 
+def init_db():
+    """Create tables. If an older schema (without users.department) exists, rebuild it: demo data only."""
+    from sqlalchemy import inspect
+    from . import models  # noqa: F401
+    insp = inspect(engine)
+    if insp.has_table("users") and "department" not in [c["name"] for c in insp.get_columns("users")]:
+        Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+
+
 def get_db():
     db = SessionLocal()
     try:

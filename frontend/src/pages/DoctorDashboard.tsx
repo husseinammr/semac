@@ -19,7 +19,7 @@ export default function DoctorDashboard() {
   return (
     <div className="p-8 max-w-6xl">
       <h1 className="text-2xl font-extrabold">أهلاً، {user?.full_name}</h1>
-      <p className="text-slate-500 mb-6">لوحة الطبيب — المرضى المسندون إليك فقط</p>
+      <p className="text-slate-500 mb-6 flex flex-wrap items-center gap-2">لوحة الطبيب — المرضى المسندون إليك فقط {user?.department && <span className="bg-brand-50 text-brand-700 font-bold rounded-full px-3 py-0.5 text-sm">قسم {user.department}</span>}</p>
       <div className="grid sm:grid-cols-3 gap-4 mb-8">
         <Stat icon={Users} label="عدد مرضاي" value={stats?.my_patients} cls="bg-brand-50 text-brand-600" />
         <Stat icon={Siren} label="الجلسات الطارئة اليوم" value={stats?.emergency_today} cls="bg-red-50 text-red-600" />

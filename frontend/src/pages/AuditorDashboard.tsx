@@ -53,7 +53,7 @@ export default function AuditorDashboard() {
       <div className="card">
         <h2 className="font-extrabold flex items-center gap-2 mb-3"><Filter size={19} /> سجل التدقيق</h2>
         <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2 mb-4">
-          <select className="input" value={f.actor_id} onChange={(e) => setF({ ...f, actor_id: e.target.value })}><option value="">كل الأطباء</option>{actors.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          <select className="input" value={f.actor_id} onChange={(e) => setF({ ...f, actor_id: e.target.value })}><option value="">كل الأطباء</option>{actors.map((a) => <option key={a.id} value={a.id}>{a.name}{a.department ? ` — ${a.department}` : ""}</option>)}</select>
           <input className="input" placeholder="رقم المريض" dir="ltr" value={f.patient} onChange={(e) => setF({ ...f, patient: e.target.value })} />
           <select className="input" value={f.event} onChange={(e) => setF({ ...f, event: e.target.value })}><option value="">كل الأحداث</option>{Object.entries(EVENTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
           <input className="input" type="date" value={f.date_from} onChange={(e) => setF({ ...f, date_from: e.target.value })} />
@@ -67,7 +67,7 @@ export default function AuditorDashboard() {
               return (
                 <tr key={r.id} className={res && !res.ok && r.id === res.broken_at ? "bg-red-50" : ""}>
                   <td className="td font-bold">{r.id}</td><td className="td text-xs whitespace-nowrap">{fmtTime(r.ts)}</td>
-                  <td className="td">{r.actor_name}</td><td className="td whitespace-nowrap" dir="ltr">{r.patient_code || "—"}</td>
+                  <td className="td">{r.actor_name}{r.actor_department && <div className="text-xs text-slate-400">{r.actor_department}</div>}</td><td className="td whitespace-nowrap" dir="ltr">{r.patient_code || "—"}</td>
                   <td className="td"><span className={`rounded-lg px-2 py-0.5 text-xs font-bold whitespace-nowrap ${ev.cls}`}>{ev.label}</span></td>
                   <td className="td text-slate-600">{r.details}</td>
                   <td className="td font-mono text-[10px] text-slate-400" dir="ltr">{r.hash.slice(0, 10)}…</td>

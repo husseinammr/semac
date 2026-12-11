@@ -35,7 +35,7 @@ def active_session(db: Session, doctor_id: int, patient_id: int) -> EmergencySes
 def session_dict(s: EmergencySession) -> dict:
     now = utcnow()
     return {
-        "id": s.id, "doctor": s.doctor.full_name, "doctor_id": s.doctor_id,
+        "id": s.id, "doctor": s.doctor.full_name, "doctor_id": s.doctor_id, "doctor_department": s.doctor.department,
         "patient_code": s.patient.code, "patient_name": s.patient.name,
         "reason": f"{REASONS.get(s.reason_type, s.reason_type)}" + (f" — {s.reason}" if s.reason else ""),
         "started_at": iso(s.started_at), "expires_at": iso(s.expires_at),

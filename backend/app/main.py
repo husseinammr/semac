@@ -3,7 +3,7 @@ import os
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
-from .db import Base, engine, SessionLocal
+from .db import init_db, SessionLocal
 from . import models  # noqa
 from .seed import seed
 from .routers import auth, patients, emergency, admin, audit
@@ -11,7 +11,7 @@ from .routers import auth, patients, emergency, admin, audit
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(engine)
+    init_db()
     with SessionLocal() as db:
         seed(db)
     yield

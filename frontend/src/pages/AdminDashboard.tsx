@@ -56,7 +56,7 @@ function Sessions() {
               const left = Math.max(0, s.remaining_seconds - Math.floor((Date.now() - at) / 1000));
               return (
                 <tr key={s.id}>
-                  <td className="td font-semibold">{s.doctor}</td>
+                  <td className="td font-semibold">{s.doctor}<div className="text-xs font-normal text-slate-400">{s.doctor_department}</div></td>
                   <td className="td"><span dir="ltr" className="font-bold text-brand-700">{s.patient_code}</span> {s.patient_name}</td>
                   <td className="td">{s.reason}</td>
                   <td className="td text-xs">{fmtTime(s.started_at)}</td>
@@ -118,12 +118,12 @@ function SettingsTab() {
 
 function UsersTab() {
   const [users, setUsers] = useState<any[]>([]);
-  const [f, setF] = useState({ username: "", full_name: "", password: "", role: "doctor" });
+  const [f, setF] = useState({ username: "", full_name: "", password: "", role: "doctor", department: "" });
   const toast = useToast();
   const load = () => api("/admin/users").then(setUsers);
   useEffect(() => { load(); }, []);
   const add = async () => {
-    try { await api("/admin/users", { method: "POST", body: f }); toast("تمت إضافة المستخدم", "success"); setF({ username: "", full_name: "", password: "", role: "doctor" }); load(); }
+    try { await api("/admin/users", { method: "POST", body: f }); toast("تمت إضافة المستخدم", "success"); setF({ username: "", full_name: "", password: "", role: "doctor", department: "" }); load(); }
     catch (e: any) { toast(e.message, "error"); }
   };
   const role = async (id: number, r: string) => {
@@ -134,9 +134,9 @@ function UsersTab() {
     <div className="grid lg:grid-cols-3 gap-5">
       <div className="card lg:col-span-2">
         <h2 className="font-extrabold text-lg mb-3">المستخدمون</h2>
-        <table className="w-full"><thead><tr>{["الاسم", "اسم المستخدم", "الدور"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+        <table className="w-full"><thead><tr>{["الاسم", "القسم", "اسم المستخدم", "الدور"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
           <tbody>{users.map((u) => (
-            <tr key={u.id}><td className="td font-semibold">{u.full_name}</td><td className="td" dir="ltr">{u.username}</td>
+            <tr key={u.id}><td className="td font-semibold">{u.full_name}</td><td className="td">{u.department || "—"}</td><td className="td" dir="ltr">{u.username}</td>
               <td className="td"><select className="input !py-1" value={u.role} onChange={(e) => role(u.id, e.target.value)}>
                 {(Object.keys(ROLE_LABEL) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></td></tr>))}
           </tbody></table>
@@ -145,6 +145,7 @@ function UsersTab() {
         <h2 className="font-extrabold text-lg flex items-center gap-2"><UserPlus size={19} /> إضافة مستخدم</h2>
         <input className="input" placeholder="الاسم الكامل" value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} />
         <input className="input" placeholder="اسم المستخدم" dir="ltr" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
+        <input className="input" placeholder="القسم (اختياري)" value={f.department} onChange={(e) => setF({ ...f, department: e.target.value })} />
         <input className="input" type="password" placeholder="كلمة المرور (6+ أحرف)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
         <select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
           {(Object.keys(ROLE_LABEL) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select>
@@ -167,11 +168,11 @@ function AssignTab() {
   return (
     <div className="card">
       <h2 className="font-extrabold text-lg mb-3">إسناد المرضى للأطباء</h2>
-      <table className="w-full"><thead><tr>{["رقم المريض", "الاسم", "الطبيب المسؤول"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+      <table className="w-full"><thead><tr>{["رقم المريض", "الاسم", "القسم", "الطبيب المسؤول"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
         <tbody>{pts.map((p) => (
-          <tr key={p.code}><td className="td font-bold text-brand-700" dir="ltr">{p.code}</td><td className="td">{p.name}</td>
+          <tr key={p.code}><td className="td font-bold text-brand-700" dir="ltr">{p.code}</td><td className="td">{p.name}</td><td className="td">{p.department || "—"}</td>
             <td className="td"><select className="input !py-1 max-w-xs" value={p.doctor_id} onChange={(e) => assign(p.code, +e.target.value)}>
-              {docs.map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}</select></td></tr>))}
+              {docs.map((d) => <option key={d.id} value={d.id}>{d.full_name}{d.department ? ` — ${d.department}` : ""}</option>)}</select></td></tr>))}
         </tbody></table>
     </div>
   );

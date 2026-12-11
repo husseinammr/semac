@@ -114,3 +114,29 @@ def test_reset_demo_restores_initial_state(client, login):
     assert client.get("/api/admin/emergency-sessions", headers=ha).json() == []
     assert client.get("/api/admin/settings", headers=ha).json()["emergency_minutes"] == 10
     assert client.get("/api/audit/verify", headers=login("auditor")).json()["ok"] is True
+
+
+def test_expanded_demo_data(client, login):
+    ha = login("admin")
+    users = client.get("/api/admin/users", headers=ha).json()
+    docs = [u for u in users if u["role"] in ("doctor", "emergency_doctor")]
+    assert len(docs) == 10 and all(u["department"] for u in docs)
+    from collections import Counter
+    c = Counter(u["department"] for u in docs)
+    assert c == {"الطوارئ": 3, "الباطنية": 2, "القلبية": 2, "الأطفال": 2, "الجراحة": 1}
+    pts = client.get("/api/admin/patients", headers=ha).json()
+    assert [p["code"] for p in pts] == [f"P-{n}" for n in range(1001, 1031)]
+    # original accounts and ownership preserved
+    assert client.get("/api/patients/P-1001", headers=login("dr.ahmed")).json()["mode"] == "full"
+    assert client.get("/api/patients/P-1010", headers=login("dr.sara")).json()["mode"] == "full"
+    assert client.get("/api/patients/P-1030", headers=login("dr.rana")).json()["mode"] == "full"
+
+
+def test_seeded_history_chain_and_suspicious_alert(client, login):
+    ha = login("auditor")
+    assert client.get("/api/audit/verify", headers=ha).json()["ok"] is True
+    logs = client.get("/api/audit", headers=ha).json()
+    assert len(logs) > 60
+    assert {"login", "access_granted", "access_denied", "emergency_activated", "emergency_extended", "emergency_expired", "emergency_revoked"} <= {l["event"] for l in logs}
+    alerts = client.get("/api/audit/alerts", headers=ha).json()
+    assert len(alerts) == 1 and "د. رنا" in alerts[0]["message"] and "5 مرات" in alerts[0]["message"]

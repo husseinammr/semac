@@ -60,6 +60,7 @@ class NewUser(BaseModel):
     full_name: str
     password: str
     role: str
+    department: str = ""
 
 
 @router.get("/users")
@@ -76,7 +77,7 @@ def add_user(body: NewUser, u: User = Depends(admin), db: Session = Depends(get_
     if db.query(User).filter_by(username=body.username).first():
         raise HTTPException(400, "اسم المستخدم مستخدم مسبقاً")
     n = User(username=body.username.strip(), full_name=body.full_name.strip(), role=body.role,
-             password_hash=hash_password(body.password))
+             password_hash=hash_password(body.password), department=body.department.strip())
     db.add(n)
     db.commit()
     log_event(db, "settings_changed", u, "", f"إضافة مستخدم {n.username} بدور {n.role}")
@@ -103,7 +104,8 @@ def change_role(uid: int, body: RoleIn, u: User = Depends(admin), db: Session = 
 @router.get("/patients")
 def patients(u: User = Depends(admin), db: Session = Depends(get_db)):
     # administrative view only: no medical data
-    return [{"code": p.code, "name": p.name, "doctor_id": p.doctor_id, "doctor": p.doctor.full_name}
+    return [{"code": p.code, "name": p.name, "doctor_id": p.doctor_id, "doctor": p.doctor.full_name,
+             "department": p.doctor.department}
             for p in db.query(Patient).order_by(Patient.code).all()]
 
 

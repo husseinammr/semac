@@ -40,6 +40,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <div className="bg-white/10 rounded-xl p-3 mb-3">
             <div className="font-bold text-sm">{user.full_name}</div>
             <div className="text-xs text-blue-200 mt-0.5">{ROLE_LABEL[user.role]}</div>
+            {user.department && <div className="text-xs mt-1 inline-block bg-white/15 rounded-md px-2 py-0.5">قسم {user.department}</div>}
           </div>
           <button onClick={() => { logout(); nav("/login"); }} className="w-full flex items-center justify-center gap-2 rounded-xl py-2 bg-white/10 hover:bg-white/20 transition">
             <LogOut size={18} /> تسجيل الخروج

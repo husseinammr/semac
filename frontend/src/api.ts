@@ -29,7 +29,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
 }
 
 export type Role = "doctor" | "emergency_doctor" | "admin" | "auditor";
-export interface User { id: number; username: string; full_name: string; role: Role }
+export interface User { id: number; username: string; full_name: string; role: Role; department?: string }
 
 export const ROLE_LABEL: Record<Role, string> = {
   doctor: "طبيب (Doctor)",
