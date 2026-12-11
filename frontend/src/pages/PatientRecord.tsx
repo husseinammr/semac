@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
-import { Lock, Siren, Droplets, AlertOctagon, Pill, HeartPulse, TriangleAlert, ClipboardList, FlaskConical, Scissors, Stethoscope, ArrowRight, TimerReset, Clock, ShieldX } from "lucide-react";
+import { Lock, Siren, Droplets, AlertOctagon, Pill, HeartPulse, TriangleAlert, ClipboardList, FlaskConical, Scissors, Stethoscope, ArrowRight, Printer, TimerReset, Clock, ShieldX } from "lucide-react";
 import { api, ApiError, fmtTime } from "../api";
 import { useAuth } from "../auth";
 import { useToast } from "../components/Toast";
@@ -23,6 +24,18 @@ export default function PatientRecord() {
   const [endAt, setEndAt] = useState(0);
   const [left, setLeft] = useState(0);
   const sid = useRef<number | null>(null);
+  const [card, setCard] = useState<any>(null);
+  useEffect(() => {
+    const done = () => { document.body.classList.remove("print-card-mode"); setCard(null); };
+    window.addEventListener("afterprint", done);
+    return () => window.removeEventListener("afterprint", done);
+  }, []);
+  const printCard = async () => {
+    try {
+      setCard(await api(`/patients/${code}/card`, { method: "POST" }));
+      setTimeout(() => { document.body.classList.add("print-card-mode"); window.print(); }, 150);
+    } catch (e: any) { toast(e.message, "error"); }
+  };
 
   const load = useCallback(async () => {
     setDenied(null); setEnded(null);
@@ -66,7 +79,7 @@ export default function PatientRecord() {
   const back = <button className="btn-ghost mb-4" onClick={() => nav("/doctor")}><ArrowRight size={18} /> رجوع</button>;
 
   if (ended) return (
-    <div className="p-8 max-w-3xl">{back}
+    <div className="p-4 md:p-8 max-w-3xl">{back}
       <div className="card text-center py-14 pop">
         <TimerReset size={64} className="mx-auto text-orange-500 mb-3" />
         <h2 className="text-2xl font-extrabold">{ended}</h2>
@@ -77,7 +90,7 @@ export default function PatientRecord() {
   );
 
   if (denied) return (
-    <div className="p-8 max-w-3xl">{back}
+    <div className="p-4 md:p-8 max-w-3xl">{back}
       <div className="card text-center py-14 border-red-200 pop">
         <div className="mx-auto w-24 h-24 rounded-full bg-red-50 flex items-center justify-center mb-4"><Lock size={48} className="text-red-600" /></div>
         <h2 className="text-2xl font-extrabold text-red-700">{denied.message}</h2>
@@ -107,7 +120,7 @@ export default function PatientRecord() {
           </button>
         </div>
       )}
-      <div className="p-8 max-w-5xl">
+      <div className="p-4 md:p-8 max-w-5xl">
         {back}
         <div className="card flex flex-wrap items-center gap-4 mb-5">
           <div className="rounded-2xl bg-brand-50 text-brand-600 p-3"><Stethoscope size={28} /></div>
@@ -118,6 +131,7 @@ export default function PatientRecord() {
           {emergency
             ? <span className="mr-auto bg-orange-100 text-orange-700 font-bold rounded-full px-4 py-1">وضع الطوارئ — معلومات حرجة فقط</span>
             : <span className="mr-auto bg-green-100 text-green-700 font-bold rounded-full px-4 py-1">سجل كامل — مسند إليك</span>}
+          <button className="btn-ghost no-print" onClick={printCard}><Printer size={17} /> طباعة بطاقة طوارئ</button>
         </div>
 
         <div className="grid md:grid-cols-2 gap-5">
@@ -154,6 +168,18 @@ export default function PatientRecord() {
         </div>
         {emergency && <div className="text-xs text-slate-400 mt-3 flex items-center gap-1"><ShieldX size={14} /> السبب: {data.session.reason} — بدأ في {fmtTime(data.session.started_at)} — {user?.full_name}</div>}
       </div>
+      {card && createPortal(
+        <div className="print-card">
+          <h1>🚑 بطاقة طوارئ طبية — SEMAC</h1>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
+            <div><b style={{ fontSize: 17 }}>{card.name}</b><div style={{ fontSize: 12 }}>رقم المريض: {card.code}</div></div>
+            <div style={{ textAlign: "center" }}><div style={{ fontSize: 11 }}>فصيلة الدم</div><div className="blood" dir="ltr">{card.blood_type}</div></div>
+          </div>
+          {([["الحساسية", card.allergies], ["الأدوية الحالية", card.medications], ["الأمراض المزمنة", card.chronic], ["تحذيرات", card.warnings]] as [string, string[]][]).map(([t, l]) => (
+            <div key={t}><h3>{t}</h3><ul style={{ margin: 0, paddingInlineStart: 18 }}>{l.length ? l.map((x) => <li key={x}>{x}</li>) : <li>لا يوجد</li>}</ul></div>
+          ))}
+          <div style={{ fontSize: 10, color: "#666", marginTop: 10 }}>طُبعت بواسطة {user?.full_name} — {new Date().toLocaleString("ar-IQ-u-nu-latn")} — نموذج تعليمي، بيانات وهمية.</div>
+        </div>, document.body)}
       {modal === "extend" && <ExtendModal id={data.session.id} onClose={() => setModal(null)} onDone={(s: any) => { setModal(null); setEndAt(Date.now() + s.remaining_seconds * 1000); setData({ ...data, session: s }); toast("تم تمديد الوصول الطارئ", "success"); }} />}
     </div>
   );

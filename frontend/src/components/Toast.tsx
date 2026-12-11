@@ -20,7 +20,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="fixed bottom-5 left-5 z-[100] flex flex-col gap-2">
+      <div className="fixed top-12 left-5 z-[100] flex flex-col gap-2">
         {items.map((t) => {
           const I = ICON[t.kind];
           return (

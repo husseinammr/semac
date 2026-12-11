@@ -8,6 +8,7 @@ import PatientRecord from "./pages/PatientRecord";
 import AdminDashboard from "./pages/AdminDashboard";
 import AuditorDashboard from "./pages/AuditorDashboard";
 import HowItWorks from "./pages/HowItWorks";
+import { DemoGuide } from "./components/Demo";
 
 function Guard({ roles, children }: { roles?: string[]; children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -21,6 +22,8 @@ export default function App() {
   const { user } = useAuth();
   const clinical = ["doctor", "emergency_doctor"];
   return (
+    <>
+    <DemoGuide />
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/" element={<Navigate to={user ? homeFor(user.role) : "/login"} replace />} />
@@ -31,5 +34,6 @@ export default function App() {
       <Route path="/how" element={<Guard><HowItWorks /></Guard>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }

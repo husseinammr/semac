@@ -13,15 +13,17 @@ CLINICAL = ("doctor", "emergency_doctor")
 
 def brief(p: Patient) -> dict:
     return {"code": p.code, "name": p.name, "age": p.age, "gender": p.gender, "blood_type": p.blood_type,
-            "chronic": p.chronic}
+            "chronic": p.chronic, "allergies": p.allergies}
 
 
 @router.get("/patients")
 def my_patients(q: str = "", u: User = Depends(require_roles(*CLINICAL)), db: Session = Depends(get_db)):
     rows = db.query(Patient).filter_by(doctor_id=u.id).order_by(Patient.code).all()
-    q = q.strip().lower()
-    if q:
-        rows = [p for p in rows if q in p.code.lower() or q in p.name.lower()]
+    tokens = q.strip().lower().split()
+    if tokens:  # smart search: every word must match code, name, condition, allergy, medication or warning
+        def hay(p):
+            return " ".join([p.code, p.name, p.gender, p.blood_type, *p.chronic, *p.allergies, *p.medications, *p.warnings]).lower()
+        rows = [p for p in rows if all(t in hay(p) for t in tokens)]
     return [brief(p) for p in rows]
 
 
@@ -33,6 +35,18 @@ def stats(u: User = Depends(require_roles(*CLINICAL)), db: Session = Depends(get
     e = db.query(EmergencySession).filter(EmergencySession.doctor_id == u.id, EmergencySession.started_at >= today).count()
     a = db.query(EmergencySession).filter_by(doctor_id=u.id, status="active").count()
     return {"my_patients": n, "emergency_today": e, "active_emergency": a}
+
+
+@router.post("/patients/{code}/card")
+def emergency_card(code: str, u: User = Depends(require_roles(*CLINICAL)), db: Session = Depends(get_db)):
+    """Data for a printable emergency card (critical sections only). Same authorization as opening the record; audited."""
+    p = db.query(Patient).filter_by(code=code).first()
+    if p and (p.doctor_id == u.id or active_session(db, u.id, p.id)):
+        log_event(db, "card_printed", u, p.code, "طباعة بطاقة طوارئ (الأقسام الحرجة فقط)")
+        return {"code": p.code, "name": p.name, "blood_type": p.blood_type, "allergies": p.allergies,
+                "medications": p.medications, "chronic": p.chronic, "warnings": p.warnings}
+    log_event(db, "access_denied", u, (p.code if p else code[:10]), "محاولة طباعة بطاقة بدون صلاحية")
+    raise HTTPException(403, detail={"message": "ليس لديك صلاحية لهذا السجل", "can_emergency": False})
 
 
 @router.get("/patients/{code}")

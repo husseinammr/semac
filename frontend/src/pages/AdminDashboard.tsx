@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Siren, Settings2, Users, Link2, Ban, Timer, UserPlus, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Siren, Settings2, Users, Link2, Ban, Timer, UserPlus, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
 import { api, fmtTime, ROLE_LABEL, Role } from "../api";
 import { useToast } from "../components/Toast";
 
@@ -11,18 +11,70 @@ const TABS = [
 ];
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
+function beep() {
+  try {
+    const C = window.AudioContext || (window as any).webkitAudioContext;
+    const c = new C();
+    [880, 660, 880].forEach((f, i) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.frequency.value = f; g.gain.value = 0.08; o.connect(g); g.connect(c.destination);
+      o.start(c.currentTime + i * 0.25); o.stop(c.currentTime + i * 0.25 + 0.18);
+    });
+  } catch { /* sound is optional */ }
+}
+
 export default function AdminDashboard() {
   const [tab, setTab] = useState("sessions");
+  const toast = useToast();
+  const [rows, setRows] = useState<any[]>([]);
+  const [at, setAt] = useState(Date.now());
+  const [fresh, setFresh] = useState<any | null>(null);
+  const [mute, setMute] = useState(localStorage.getItem("semac_mute") === "1");
+  const muteRef = useRef(mute);
+  muteRef.current = mute;
+  const seen = useRef<Set<number> | null>(null);
+  const load = useCallback(async () => {
+    try {
+      const r = await api("/admin/emergency-sessions");
+      setRows(r); setAt(Date.now());
+      if (seen.current === null) { seen.current = new Set(r.map((x: any) => x.id)); return; }
+      const added = r.filter((x: any) => !seen.current!.has(x.id));
+      r.forEach((x: any) => seen.current!.add(x.id));
+      if (added.length) {
+        setFresh(added[0]);
+        if (!muteRef.current) beep();
+        toast(`تفعيل طوارئ جديد: ${added[0].doctor} ← ${added[0].patient_code}`, "warning");
+      }
+    } catch { /* ignore transient errors */ }
+  }, []);
+  useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
+  const toggleMute = () => { const v = !mute; setMute(v); localStorage.setItem("semac_mute", v ? "1" : "0"); };
   return (
-    <div className="p-8 max-w-6xl">
+    <div className="p-4 md:p-8 max-w-6xl">
       <h1 className="text-2xl font-extrabold">لوحة مدير النظام</h1>
       <p className="text-slate-500 mb-5">مراقبة الوصول الطارئ وإدارة المستخدمين — دون الاطلاع على السجلات الطبية</p>
+      {fresh && (
+        <div className="pulse-red pop bg-red-600 text-white rounded-2xl px-4 py-3 mb-4 flex flex-wrap items-center gap-3">
+          <Siren size={26} />
+          <div className="flex-1 min-w-[200px]"><div className="font-extrabold">🚨 تفعيل طوارئ جديد</div>
+            <div className="text-sm opacity-95">{fresh.doctor} ({fresh.doctor_department}) ← المريض <span dir="ltr">{fresh.patient_code}</span> — {fresh.reason}</div></div>
+          <button className="btn bg-white/20 hover:bg-white/30 text-white !py-1" onClick={() => { setTab("sessions"); setFresh(null); }}>عرض الجلسة</button>
+          <button className="p-1 rounded hover:bg-white/20" onClick={() => setFresh(null)}><X size={18} /></button>
+        </div>
+      )}
+      <div className="flex items-center gap-3 mb-4">
+        <div className={`rounded-2xl px-4 py-2 flex items-center gap-2 font-extrabold ${rows.length ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"}`}>
+          <span className={`w-2.5 h-2.5 rounded-full ${rows.length ? "bg-red-600 animate-pulse" : "bg-green-600"}`} />
+          جلسات طارئة نشطة الآن: <span className="text-2xl">{rows.length}</span>
+        </div>
+        <button className="btn-ghost !py-1.5 text-sm" onClick={toggleMute}>{mute ? <VolumeX size={16} /> : <Volume2 size={16} />} {mute ? "الصوت مكتوم" : "تنبيه صوتي"}</button>
+      </div>
       <div className="flex flex-wrap gap-2 mb-5">
         {TABS.map((t) => (
           <button key={t.k} onClick={() => setTab(t.k)} className={`btn ${tab === t.k ? "bg-brand-500 text-white" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}><t.i size={17} /> {t.l}</button>
         ))}
       </div>
-      {tab === "sessions" && <Sessions />}
+      {tab === "sessions" && <Sessions rows={rows} at={at} reload={load} />}
       {tab === "settings" && <SettingsTab />}
       {tab === "users" && <UsersTab />}
       {tab === "assign" && <AssignTab />}
@@ -30,16 +82,12 @@ export default function AdminDashboard() {
   );
 }
 
-function Sessions() {
-  const [rows, setRows] = useState<any[]>([]);
-  const [at, setAt] = useState(Date.now());
+function Sessions({ rows, at, reload }: { rows: any[]; at: number; reload: () => void }) {
   const [, tick] = useState(0);
   const toast = useToast();
-  const load = useCallback(() => api("/admin/emergency-sessions").then((r) => { setRows(r); setAt(Date.now()); }), []);
-  useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [load]);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(t); }, []);
   const revoke = async (id: number) => {
-    try { await api(`/admin/emergency-sessions/${id}/revoke`, { method: "POST" }); toast("تم إلغاء الجلسة فوراً", "success"); load(); }
+    try { await api(`/admin/emergency-sessions/${id}/revoke`, { method: "POST" }); toast("تم إلغاء الجلسة فوراً", "success"); reload(); }
     catch (e: any) { toast(e.message, "error"); }
   };
   return (
@@ -132,7 +180,7 @@ function UsersTab() {
   };
   return (
     <div className="grid lg:grid-cols-3 gap-5">
-      <div className="card lg:col-span-2">
+      <div className="card lg:col-span-2 overflow-x-auto">
         <h2 className="font-extrabold text-lg mb-3">المستخدمون</h2>
         <table className="w-full"><thead><tr>{["الاسم", "القسم", "اسم المستخدم", "الدور"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
           <tbody>{users.map((u) => (
@@ -166,7 +214,7 @@ function AssignTab() {
     catch (e: any) { toast(e.message, "error"); }
   };
   return (
-    <div className="card">
+    <div className="card overflow-x-auto">
       <h2 className="font-extrabold text-lg mb-3">إسناد المرضى للأطباء</h2>
       <table className="w-full"><thead><tr>{["رقم المريض", "الاسم", "القسم", "الطبيب المسؤول"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
         <tbody>{pts.map((p) => (

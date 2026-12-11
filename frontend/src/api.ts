@@ -48,6 +48,7 @@ export const EVENTS: Record<string, { label: string; cls: string }> = {
   emergency_extended: { label: "تمديد", cls: "bg-yellow-100 text-yellow-800" },
   emergency_expired: { label: "انتهاء", cls: "bg-slate-200 text-slate-700" },
   emergency_revoked: { label: "إلغاء", cls: "bg-purple-100 text-purple-700" },
+  card_printed: { label: "طباعة بطاقة", cls: "bg-sky-50 text-sky-700" },
   settings_changed: { label: "تغيير إعدادات", cls: "bg-teal-50 text-teal-700" },
 };
 

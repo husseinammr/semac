@@ -140,3 +140,34 @@ def test_seeded_history_chain_and_suspicious_alert(client, login):
     assert {"login", "access_granted", "access_denied", "emergency_activated", "emergency_extended", "emergency_expired", "emergency_revoked"} <= {l["event"] for l in logs}
     alerts = client.get("/api/audit/alerts", headers=ha).json()
     assert len(alerts) == 1 and "د. رنا" in alerts[0]["message"] and "5 مرات" in alerts[0]["message"]
+
+
+def test_smart_search_by_condition_and_allergy(client, login):
+    h = login("dr.ahmed")  # P-1001 diabetes+penicillin, P-1002 thyroid, P-1003 AF
+    assert [p["code"] for p in client.get("/api/patients?q=السكري", headers=h).json()] == ["P-1001"]
+    assert [p["code"] for p in client.get("/api/patients?q=بنسلين", headers=h).json()] == ["P-1001"]
+    assert [p["code"] for p in client.get("/api/patients?q=warfarin", headers=h).json()] == ["P-1003"]
+    assert client.get("/api/patients?q=الربو", headers=h).json() == []  # asthma patients belong to others
+
+
+def test_emergency_card_needs_access_and_is_audited(client, login):
+    assert client.post("/api/patients/P-1001/card", headers=login("dr.zainab")).status_code == 403
+    r = client.post("/api/patients/P-1001/card", headers=login("dr.ahmed"))
+    assert r.status_code == 200 and "history" not in r.json() and r.json()["blood_type"]
+    h = login("dr.sara")
+    assert client.post("/api/patients/P-1001/card", headers=h).status_code == 403
+    activate(client, h)
+    assert client.post("/api/patients/P-1001/card", headers=h).status_code == 200
+    with SessionLocal() as db:
+        assert db.query(AuditLog).filter_by(event="card_printed").count() == 2
+
+
+def test_audit_stats_and_csv_export(client, login):
+    ha = login("auditor")
+    s = client.get("/api/audit/stats", headers=ha).json()
+    assert len(s["per_day"]) == 7 and s["top_emergency"][0]["name"].startswith("د. رنا")
+    assert 0 < s["denial_rate"] < 100
+    r = client.get("/api/audit/export.csv", headers=ha)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    assert "last_chain_hash" in r.text and "emergency_activated" in r.text
+    assert client.get("/api/audit/export.csv", headers=login("dr.ahmed")).status_code == 403

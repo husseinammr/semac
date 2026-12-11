@@ -13,7 +13,7 @@ const STEPS = [
 
 export default function HowItWorks() {
   return (
-    <div className="p-8 max-w-5xl">
+    <div className="p-4 md:p-8 max-w-5xl">
       <h1 className="text-2xl font-extrabold">كيف يعمل النظام؟</h1>
       <p className="text-slate-500 mt-1 mb-6">المشكلة: السرعة في الطوارئ تتعارض مع خصوصية المريض. الحل: وصول طارئ <b>محدود وموقّت ومُراقَب</b>.</p>
       <div className="card bg-gradient-to-l from-brand-50 to-white mb-8">

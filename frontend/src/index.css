@@ -15,3 +15,110 @@ body { @apply bg-slate-50 text-slate-800 font-sans antialiased; }
 .pop { animation: pop .25s ease-out; }
 @keyframes pulse-red { 0%,100% { box-shadow: 0 0 0 0 rgba(220,38,38,.5);} 50% { box-shadow: 0 0 0 10px rgba(220,38,38,0);} }
 .pulse-red { animation: pulse-red 1.8s infinite; }
+
+/* ---------- dark mode ---------- */
+html.dark body{background:#0b1220;color:#e2e8f0}
+.dark .bg-white,.dark .card,.dark .input,.dark .modal-bg{background-color:#111a2e}
+.dark .bg-slate-50,.dark .th{background-color:#0f172a}
+.dark .bg-slate-100,.dark .btn-ghost{background-color:#1e293b}
+.dark .bg-slate-200{background-color:#334155}
+.dark .hover\:bg-slate-50:hover,.dark .hover\:bg-slate-100:hover{background-color:#1a2540}
+.dark .btn-ghost:hover{background-color:#273449}
+.dark .text-slate-800,.dark .text-slate-700,.dark .btn-ghost{color:#e2e8f0}
+.dark .text-slate-600{color:#cbd5e1}
+.dark .text-slate-500{color:#94a3b8}
+.dark .text-slate-400{color:#7c8aa3}
+.dark .border-slate-100,.dark .border-slate-200,.dark .td,.dark .card{border-color:#1f2a44}
+.dark .input{color:#e2e8f0;border-color:#334155}
+.dark select option{background:#111a2e;color:#e2e8f0}
+.dark .bg-amber-100.banner{background:#3b2f0b;color:#fde68a}
+.dark .bg-red-50{background-color:rgba(220,38,38,.16)}
+.dark .bg-red-100{background-color:rgba(220,38,38,.16)}
+.dark .text-red-500{color:#fca5a5}
+.dark .text-red-600{color:#fca5a5}
+.dark .text-red-700{color:#fca5a5}
+.dark .text-red-800{color:#fca5a5}
+.dark .border-red-100,.dark .border-red-200{border-color:rgba(220,38,38,.35)}
+.dark .bg-orange-50{background-color:rgba(249,115,22,.16)}
+.dark .bg-orange-100{background-color:rgba(249,115,22,.16)}
+.dark .text-orange-500{color:#fdba74}
+.dark .text-orange-600{color:#fdba74}
+.dark .text-orange-700{color:#fdba74}
+.dark .text-orange-800{color:#fdba74}
+.dark .border-orange-100,.dark .border-orange-200{border-color:rgba(249,115,22,.35)}
+.dark .bg-amber-50{background-color:rgba(245,158,11,.16)}
+.dark .bg-amber-100{background-color:rgba(245,158,11,.16)}
+.dark .text-amber-500{color:#fcd34d}
+.dark .text-amber-600{color:#fcd34d}
+.dark .text-amber-700{color:#fcd34d}
+.dark .text-amber-800{color:#fcd34d}
+.dark .border-amber-100,.dark .border-amber-200{border-color:rgba(245,158,11,.35)}
+.dark .bg-yellow-50{background-color:rgba(234,179,8,.16)}
+.dark .bg-yellow-100{background-color:rgba(234,179,8,.16)}
+.dark .text-yellow-500{color:#fde047}
+.dark .text-yellow-600{color:#fde047}
+.dark .text-yellow-700{color:#fde047}
+.dark .text-yellow-800{color:#fde047}
+.dark .border-yellow-100,.dark .border-yellow-200{border-color:rgba(234,179,8,.35)}
+.dark .bg-green-50{background-color:rgba(22,163,74,.16)}
+.dark .bg-green-100{background-color:rgba(22,163,74,.16)}
+.dark .text-green-500{color:#86efac}
+.dark .text-green-600{color:#86efac}
+.dark .text-green-700{color:#86efac}
+.dark .text-green-800{color:#86efac}
+.dark .border-green-100,.dark .border-green-200{border-color:rgba(22,163,74,.35)}
+.dark .bg-teal-50{background-color:rgba(13,148,136,.16)}
+.dark .bg-teal-100{background-color:rgba(13,148,136,.16)}
+.dark .text-teal-500{color:#5eead4}
+.dark .text-teal-600{color:#5eead4}
+.dark .text-teal-700{color:#5eead4}
+.dark .text-teal-800{color:#5eead4}
+.dark .border-teal-100,.dark .border-teal-200{border-color:rgba(13,148,136,.35)}
+.dark .bg-purple-50{background-color:rgba(147,51,234,.16)}
+.dark .bg-purple-100{background-color:rgba(147,51,234,.16)}
+.dark .text-purple-500{color:#d8b4fe}
+.dark .text-purple-600{color:#d8b4fe}
+.dark .text-purple-700{color:#d8b4fe}
+.dark .text-purple-800{color:#d8b4fe}
+.dark .border-purple-100,.dark .border-purple-200{border-color:rgba(147,51,234,.35)}
+.dark .bg-rose-50{background-color:rgba(225,29,72,.16)}
+.dark .bg-rose-100{background-color:rgba(225,29,72,.16)}
+.dark .text-rose-500{color:#fda4af}
+.dark .text-rose-600{color:#fda4af}
+.dark .text-rose-700{color:#fda4af}
+.dark .text-rose-800{color:#fda4af}
+.dark .border-rose-100,.dark .border-rose-200{border-color:rgba(225,29,72,.35)}
+.dark .bg-brand-50{background-color:rgba(37,99,235,.16)}
+.dark .bg-brand-100{background-color:rgba(37,99,235,.16)}
+.dark .text-brand-500{color:#93c5fd}
+.dark .text-brand-600{color:#93c5fd}
+.dark .text-brand-700{color:#93c5fd}
+.dark .text-brand-800{color:#93c5fd}
+.dark .border-brand-100,.dark .border-brand-200{border-color:rgba(37,99,235,.35)}
+.dark .bg-sky-50{background-color:rgba(14,165,233,.16)}
+.dark .bg-sky-100{background-color:rgba(14,165,233,.16)}
+.dark .text-sky-500{color:#7dd3fc}
+.dark .text-sky-600{color:#7dd3fc}
+.dark .text-sky-700{color:#7dd3fc}
+.dark .text-sky-800{color:#7dd3fc}
+.dark .border-sky-100,.dark .border-sky-200{border-color:rgba(14,165,233,.35)}
+
+.dark .hover\:bg-brand-100:hover{background-color:rgba(37,99,235,.28)}
+.dark .hover\:bg-red-100:hover{background-color:rgba(220,38,38,.28)}
+.dark .hover\:bg-teal-100:hover{background-color:rgba(13,148,136,.28)}
+.dark .hover\:bg-purple-100:hover{background-color:rgba(147,51,234,.28)}
+
+/* ---------- print (audit PDF + emergency card) ---------- */
+.print-card{display:none}
+@media print{
+  .no-print,aside{display:none !important}
+  body{background:#fff !important;color:#000 !important}
+  .card{box-shadow:none !important}
+  body.print-card-mode #root{display:none !important}
+  body.print-card-mode .print-card{display:block !important}
+}
+.print-card{font-family:Cairo,Tahoma,sans-serif;direction:rtl;width:11cm;margin:1cm auto;border:3px solid #dc2626;border-radius:14px;padding:16px;color:#111;background:#fff}
+.print-card h1{font-size:18px;margin:0;color:#dc2626}
+.print-card .blood{font-size:46px;font-weight:800;color:#dc2626;line-height:1}
+.print-card li{font-size:13px;margin:2px 0}
+.print-card h3{font-size:13px;margin:10px 0 2px;border-bottom:1px solid #ddd}

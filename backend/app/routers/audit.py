@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
-from fastapi import APIRouter, Depends
+import csv, io
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import require_roles
@@ -17,9 +18,7 @@ def rec(r: AuditLog, depts: dict) -> dict:
             "patient_code": r.patient_code, "event": r.event, "details": r.details, "hash": r.hash, "prev_hash": r.prev_hash}
 
 
-@router.get("")
-def list_logs(actor_id: int | None = None, patient: str = "", event: str = "", date_from: str = "", date_to: str = "",
-              u: User = Depends(aud), db: Session = Depends(get_db)):
+def _filtered(db, actor_id, patient, event, date_from, date_to):
     qy = db.query(AuditLog)
     if actor_id:
         qy = qy.filter(AuditLog.actor_id == actor_id)
@@ -31,8 +30,68 @@ def list_logs(actor_id: int | None = None, patient: str = "", event: str = "", d
         qy = qy.filter(AuditLog.ts >= date_from)
     if date_to:
         qy = qy.filter(AuditLog.ts <= date_to + "T23:59:59Z")
+    return qy
+
+
+@router.get("")
+def list_logs(actor_id: int | None = None, patient: str = "", event: str = "", date_from: str = "", date_to: str = "",
+              u: User = Depends(aud), db: Session = Depends(get_db)):
     depts = {x.id: x.department for x in db.query(User).all()}
-    return [rec(r, depts) for r in qy.order_by(AuditLog.id.desc()).limit(500).all()]
+    rows = _filtered(db, actor_id, patient, event, date_from, date_to).order_by(AuditLog.id.desc()).limit(500).all()
+    return [rec(r, depts) for r in rows]
+
+
+EVENT_AR = {"login": "دخول", "login_failed": "دخول فاشل", "access_granted": "وصول عادي", "access_denied": "وصول مرفوض",
+            "emergency_activated": "تفعيل طوارئ", "emergency_access": "وصول طارئ", "emergency_extended": "تمديد",
+            "emergency_expired": "انتهاء", "emergency_revoked": "إلغاء", "settings_changed": "تغيير إعدادات", "card_printed": "طباعة بطاقة"}
+
+
+@router.get("/export.csv")
+def export_csv(actor_id: int | None = None, patient: str = "", event: str = "", date_from: str = "", date_to: str = "",
+               u: User = Depends(aud), db: Session = Depends(get_db)):
+    depts = {x.id: x.department for x in db.query(User).all()}
+    rows = _filtered(db, actor_id, patient, event, date_from, date_to).order_by(AuditLog.id).all()
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["id", "time_utc", "user", "department", "patient", "event", "event_ar", "details", "prev_hash", "hash"])
+    for r in rows:
+        w.writerow([r.id, r.ts, r.actor_name, depts.get(r.actor_id, ""), r.patient_code, r.event, EVENT_AR.get(r.event, r.event), r.details, r.prev_hash, r.hash])
+    last = db.query(AuditLog).order_by(AuditLog.id.desc()).first()
+    w.writerow([])
+    w.writerow(["# last_chain_hash", last.hash if last else "", "chain_ok", verify_chain(db)["ok"], "exported_by", u.full_name])
+    return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="semac_audit_log.csv"'})
+
+
+@router.get("/stats")
+def stats(u: User = Depends(aud), db: Session = Depends(get_db)):
+    """Numbers for the auditor charts: last 7 days."""
+    today = utcnow().date()
+    days = [today - timedelta(days=i) for i in range(6, -1, -1)]
+    per = {d.isoformat(): {"date": d.isoformat(), "access": 0, "denied": 0, "emergency": 0} for d in days}
+    rows = db.query(AuditLog).filter(AuditLog.ts >= days[0].isoformat()).all()
+    depts = {x.id: x.department for x in db.query(User).all()}
+    top: dict = {}
+    t = {"access_granted": 0, "access_denied": 0, "emergency_access": 0, "emergency_activated": 0}
+    for r in rows:
+        if r.event in t:
+            t[r.event] += 1
+        bucket = per.get(r.ts[:10])
+        if bucket is not None:
+            if r.event == "access_granted":
+                bucket["access"] += 1
+            elif r.event == "access_denied":
+                bucket["denied"] += 1
+            elif r.event == "emergency_activated":
+                bucket["emergency"] += 1
+        if r.event == "emergency_activated":
+            k = (r.actor_name, depts.get(r.actor_id, ""))
+            top[k] = top.get(k, 0) + 1
+    attempts = t["access_granted"] + t["access_denied"] + t["emergency_access"]
+    return {"per_day": list(per.values()),
+            "top_emergency": [{"name": n, "department": d, "count": c} for (n, d), c in sorted(top.items(), key=lambda x: -x[1])[:5]],
+            "denial_rate": round(100 * t["access_denied"] / attempts, 1) if attempts else 0.0,
+            "totals": {"granted": t["access_granted"], "denied": t["access_denied"], "emergency": t["emergency_activated"], "attempts": attempts}}
 
 
 @router.get("/actors")
