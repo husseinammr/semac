@@ -48,6 +48,10 @@ export const EVENTS: Record<string, { label: string; cls: string }> = {
   emergency_extended: { label: "تمديد", cls: "bg-yellow-100 text-yellow-800" },
   emergency_expired: { label: "انتهاء", cls: "bg-slate-200 text-slate-700" },
   emergency_revoked: { label: "إلغاء", cls: "bg-purple-100 text-purple-700" },
+  login_locked: { label: "قفل حساب", cls: "bg-rose-100 text-rose-800" },
+  review_submitted: { label: "إرسال مبرر", cls: "bg-sky-50 text-sky-700" },
+  review_approved: { label: "اعتماد مبرر", cls: "bg-green-100 text-green-800" },
+  review_rejected: { label: "رفض مبرر", cls: "bg-red-50 text-red-700" },
   card_printed: { label: "طباعة بطاقة", cls: "bg-sky-50 text-sky-700" },
   settings_changed: { label: "تغيير إعدادات", cls: "bg-teal-50 text-teal-700" },
 };

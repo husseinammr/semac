@@ -1,16 +1,20 @@
-"""Audit log with a SHA-256 hash chain. Each record stores the hash of the previous one."""
+"""Audit log with an HMAC-SHA256 hash chain. Each record stores the hash of the previous one.
+
+The hash is keyed with the server secret, so someone who can edit the database still cannot recompute a valid chain."""
 import hashlib
+import hmac
 import json
 from sqlalchemy.orm import Session
 from .models import AuditLog, Setting
 from .util import utcnow
+from .security import SECRET
 
 GENESIS = "0" * 64
 
 
 def compute_hash(prev_hash: str, ts: str, actor_id, actor_name: str, patient_code: str, event: str, details: str) -> str:
     payload = json.dumps([prev_hash, ts, actor_id, actor_name, patient_code, event, details], ensure_ascii=False)
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return hmac.new(SECRET.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def log_event(db: Session, event: str, actor=None, patient_code: str = "", details: str = "", ts: str | None = None, actor_name: str | None = None) -> AuditLog:

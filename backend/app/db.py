@@ -19,13 +19,24 @@ class Base(DeclarativeBase):
     pass
 
 
+DATA_VERSION = "3"
+
+
 def init_db():
-    """Create tables. If an older schema (without users.department) exists, rebuild it: demo data only."""
+    """Create tables. If an older schema (missing columns) exists, rebuild it: demo data only."""
     from sqlalchemy import inspect
-    from . import models  # noqa: F401
+    from . import models
     insp = inspect(engine)
-    if insp.has_table("users") and "department" not in [c["name"] for c in insp.get_columns("users")]:
-        Base.metadata.drop_all(engine)
+    if insp.has_table("users"):
+        with SessionLocal() as db:
+            v = db.get(models.Setting, "data_version") if insp.has_table("settings") else None
+        if not v or v.value != DATA_VERSION:  # demo data only: safe to rebuild
+            Base.metadata.drop_all(engine)
+            insp = inspect(engine)
+    for table in Base.metadata.sorted_tables:
+        if insp.has_table(table.name) and {c.name for c in table.columns} - {c["name"] for c in insp.get_columns(table.name)}:
+            Base.metadata.drop_all(engine)
+            break
     Base.metadata.create_all(engine)
 
 

@@ -90,6 +90,7 @@ export default function Login() {
                 ))}
               </div>
               <button onClick={demo.toggle} className={`mt-3 w-full btn ${demo.on ? "bg-amber-400 text-amber-950" : "btn-ghost"}`}><PlayCircle size={17} /> وضع العرض الإرشادي {demo.on ? "(مفعّل)" : ""}</button>
+              <div className="text-center text-sm text-slate-500 mt-4">إعداد: هبة ماجد ورسل كريم — إشراف: د. أزهار حسن</div>
             </div>
           </div>
         </div>

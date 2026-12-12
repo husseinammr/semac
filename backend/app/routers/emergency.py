@@ -4,9 +4,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import require_roles
-from ..models import Patient, User, EmergencySession
+from ..models import Patient, User, EmergencySession, EmergencyReview
 from ..audit import log_event
-from ..emergency_core import REASONS, active_session, session_dict, emergency_minutes
+from ..emergency_core import REASONS, active_session, session_dict, emergency_minutes, expire_stale, review_rows
 from ..util import utcnow
 
 router = APIRouter(prefix="/api/emergency", tags=["emergency"])
@@ -75,3 +75,49 @@ def status(sid: int, u: User = Depends(require_roles("emergency_doctor")), db: S
     if not s or s.doctor_id != u.id:
         raise HTTPException(404, "الجلسة غير موجودة")
     return session_dict(s)
+
+
+class JustifyIn(BaseModel):
+    text: str
+
+
+@router.get("/reviews/mine")
+def my_reviews(u: User = Depends(require_roles("emergency_doctor")), db: Session = Depends(get_db)):
+    expire_stale(db)
+    rows = (db.query(EmergencySession).filter(EmergencySession.doctor_id == u.id, EmergencySession.status != "active")
+            .order_by(EmergencySession.id.desc()).limit(20).all())
+    return review_rows(db, rows)
+
+
+@router.post("/{sid}/justify")
+def justify(sid: int, body: JustifyIn, u: User = Depends(require_roles("emergency_doctor")), db: Session = Depends(get_db)):
+    expire_stale(db)
+    s = db.get(EmergencySession, sid)
+    if not s or s.doctor_id != u.id:
+        raise HTTPException(404, "الجلسة غير موجودة")
+    if s.status == "active":
+        raise HTTPException(400, "الجلسة ما زالت نشطة — يُكتب المبرر بعد انتهائها")
+    text = body.text.strip()
+    if len(text) < 10:
+        raise HTTPException(400, "اكتب مبرراً لا يقل عن 10 أحرف")
+    rv = db.query(EmergencyReview).filter_by(session_id=sid).first()
+    if rv and rv.status != "rejected":
+        raise HTTPException(400, "تم إرسال المبرر مسبقاً")
+    if not rv:
+        rv = EmergencyReview(session_id=sid, justification=text, submitted_at=utcnow())
+        db.add(rv)
+    rv.justification, rv.status, rv.submitted_at = text, "submitted", utcnow()
+    db.commit()
+    log_event(db, "review_submitted", u, s.patient.code, f"مبرر الوصول الطارئ: {text}")
+    return {"ok": True}
+
+
+@router.get("/notifications")
+def notifications(u: User = Depends(require_roles("doctor", "emergency_doctor")), db: Session = Depends(get_db)):
+    """The assigned doctor is told who opened their patients' records in emergency mode (last 7 days)."""
+    expire_stale(db)
+    since = utcnow() - timedelta(days=7)
+    rows = (db.query(EmergencySession).join(Patient, EmergencySession.patient_id == Patient.id)
+            .filter(Patient.doctor_id == u.id, EmergencySession.doctor_id != u.id, EmergencySession.started_at >= since)
+            .order_by(EmergencySession.id.desc()).limit(10).all())
+    return [session_dict(s) for s in rows]

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeft, UserX, Siren, ListChecks, Timer, EyeOff, Link2, Gavel, ShieldCheck } from "lucide-react";
+import { ArrowDown, ArrowLeft, ClipboardCheck, KeyRound, UserX, Siren, ListChecks, Timer, EyeOff, Link2, Gavel, ShieldCheck } from "lucide-react";
 
 const STEPS = [
   { i: UserX, t: "1. مريض فاقد للوعي", d: "يصل مريض لا يتبع طبيباً حاضراً، والمعلومات الحرجة (الحساسية، فصيلة الدم) قد تنقذ حياته.", c: "bg-slate-100 text-slate-700" },
@@ -9,6 +9,8 @@ const STEPS = [
   { i: Gavel, t: "6. رقابة المدير", d: "يرى المدير الجلسات النشطة ويستطيع إلغاءها فوراً أو ضبط المدة.", c: "bg-teal-100 text-teal-700" },
   { i: Link2, t: "7. سجل تدقيق مترابط", d: "كل حدث يحمل SHA-256 للسجل السابق؛ أي تعديل لاحق يكسر السلسلة.", c: "bg-purple-100 text-purple-700" },
   { i: ShieldCheck, t: "8. مراجعة المدقق", d: "المدقق يفحص السلامة ويراجع التنبيهات المشبوهة (إفراط في الطوارئ، رفض متكرر).", c: "bg-green-100 text-green-700" },
+  { i: ClipboardCheck, t: "9. المبرر والمراجعة اللاحقة", d: "بعد الجلسة يكتب الطبيب مبرره فيعتمده المدقق أو يرفضه، ويُشعَر الطبيب المسؤول عن المريض.", c: "bg-brand-100 text-brand-700" },
+  { i: KeyRound, t: "10. حماية الحسابات", d: "كلمات مرور bcrypt، وقفل مؤقت بعد 5 محاولات دخول فاشلة، وسلسلة تدقيق بمفتاح سري (HMAC).", c: "bg-slate-100 text-slate-700" },
 ];
 
 export default function HowItWorks() {

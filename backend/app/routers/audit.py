@@ -4,7 +4,11 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import require_roles
-from ..models import User, AuditLog, Setting
+from ..models import User, AuditLog, Setting, EmergencySession, EmergencyReview
+from ..emergency_core import expire_stale, review_rows
+from ..audit import log_event
+from pydantic import BaseModel
+from fastapi import HTTPException
 from ..audit import verify_chain
 from ..util import utcnow
 import json
@@ -43,7 +47,8 @@ def list_logs(actor_id: int | None = None, patient: str = "", event: str = "", d
 
 EVENT_AR = {"login": "دخول", "login_failed": "دخول فاشل", "access_granted": "وصول عادي", "access_denied": "وصول مرفوض",
             "emergency_activated": "تفعيل طوارئ", "emergency_access": "وصول طارئ", "emergency_extended": "تمديد",
-            "emergency_expired": "انتهاء", "emergency_revoked": "إلغاء", "settings_changed": "تغيير إعدادات", "card_printed": "طباعة بطاقة"}
+            "emergency_expired": "انتهاء", "emergency_revoked": "إلغاء", "settings_changed": "تغيير إعدادات", "card_printed": "طباعة بطاقة",
+            "login_locked": "قفل حساب", "review_submitted": "إرسال مبرر", "review_approved": "اعتماد مبرر", "review_rejected": "رفض مبرر"}
 
 
 @router.get("/export.csv")
@@ -123,6 +128,8 @@ def alerts(u: User = Depends(aud), db: Session = Depends(get_db)):
     recent = db.query(AuditLog).filter(AuditLog.ts >= since).all()
     by: dict = {}
     for r in recent:
+        if r.event == "login_locked":
+            by.setdefault((r.event, r.actor_name), []).append(r)
         if r.event in ("emergency_activated", "access_denied"):
             by.setdefault((r.event, r.actor_name), []).append(r)
     out = []
@@ -131,6 +138,9 @@ def alerts(u: User = Depends(aud), db: Session = Depends(get_db)):
             for first, n in _clusters(rows, 4):
                 out.append({"severity": "high", "title": "إفراط في الوصول الطارئ", "when": first.ts,
                             "message": f"{name} فعّل الطوارئ {n} مرات خلال ساعة (الحد 3) — بدءاً من {first.ts[:16].replace('T', ' ')}"})
+        elif event == "login_locked":
+            out.append({"severity": "high", "title": "محاولة تخمين كلمة مرور", "when": rows[-1].ts,
+                        "message": f"تم قفل الحساب {name} مؤقتاً بعد محاولات فاشلة متكررة"})
         else:
             for first, n in _clusters(rows, 3):
                 out.append({"severity": "medium", "title": "محاولات وصول مرفوضة متكررة", "when": first.ts,
@@ -168,4 +178,32 @@ def restore(u: User = Depends(aud), db: Session = Depends(get_db)):
     r.details = data["details"]
     db.delete(b)
     db.commit()
+    return {"ok": True}
+
+
+class DecisionIn(BaseModel):
+    approve: bool
+    note: str = ""
+
+
+@router.get("/reviews")
+def review_queue(u: User = Depends(aud), db: Session = Depends(get_db)):
+    expire_stale(db)
+    rows = db.query(EmergencySession).filter(EmergencySession.status != "active").order_by(EmergencySession.id.desc()).limit(50).all()
+    return review_rows(db, rows)
+
+
+@router.post("/reviews/{sid}")
+def decide(sid: int, body: DecisionIn, u: User = Depends(aud), db: Session = Depends(get_db)):
+    rv = db.query(EmergencyReview).filter_by(session_id=sid).first()
+    if not rv or rv.status != "submitted":
+        raise HTTPException(400, "لا يوجد مبرر بانتظار المراجعة")
+    note = body.note.strip()
+    if not body.approve and len(note) < 3:
+        raise HTTPException(400, "اكتب سبب الرفض")
+    rv.status, rv.auditor_note, rv.reviewed_at = ("approved" if body.approve else "rejected"), note, utcnow()
+    db.commit()
+    s = db.get(EmergencySession, sid)
+    log_event(db, "review_approved" if body.approve else "review_rejected", u, s.patient.code,
+              f"مراجعة وصول {s.doctor.full_name}" + (f": {note}" if note else ""))
     return {"ok": True}

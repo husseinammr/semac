@@ -84,7 +84,10 @@ export default function PatientRecord() {
         <TimerReset size={64} className="mx-auto text-orange-500 mb-3" />
         <h2 className="text-2xl font-extrabold">{ended}</h2>
         <p className="text-slate-500 mt-2">لا يمكن إعادة فتح السجل دون تفعيل وصول طارئ جديد مع ذكر السبب.</p>
-        <button className="btn-primary mt-6" onClick={load}>إعادة محاولة فتح السجل</button>
+        <div className="flex flex-wrap justify-center gap-3 mt-6">
+          <button className="btn-primary" onClick={load}>إعادة محاولة فتح السجل</button>
+          <button className="btn-ghost" onClick={() => nav("/doctor")}>كتابة مبرر الوصول</button>
+        </div>
       </div>
     </div>
   );

@@ -7,3 +7,4 @@ __pycache__/
 *.log
 report/SEMAC_Report_check.pdf
 .vercel/
+/*.jfif

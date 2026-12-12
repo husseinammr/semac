@@ -47,12 +47,13 @@ def test_session_expires_and_blocks_access(client, login):
     h = login("dr.sara")
     activate(client, h)
     with SessionLocal() as db:
-        s = db.query(EmergencySession).first()
+        s = db.query(EmergencySession).filter_by(status="active").one()
+        sid = s.id
         s.expires_at = utcnow() - timedelta(seconds=1)
         db.commit()
     assert client.get("/api/patients/P-1001", headers=h).status_code == 403
     with SessionLocal() as db:
-        assert db.query(EmergencySession).first().status == "expired"
+        assert db.get(EmergencySession, sid).status == "expired"
         assert db.query(AuditLog).filter_by(event="emergency_expired").count() >= 1
 
 
@@ -171,3 +172,59 @@ def test_audit_stats_and_csv_export(client, login):
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
     assert "last_chain_hash" in r.text and "emergency_activated" in r.text
     assert client.get("/api/audit/export.csv", headers=login("dr.ahmed")).status_code == 403
+
+
+def test_account_locks_after_five_failed_logins(client, login):
+    for _ in range(5):
+        assert client.post("/api/auth/login", json={"username": "dr.omar", "password": "wrong"}).status_code == 401
+    r = client.post("/api/auth/login", json={"username": "dr.omar", "password": "demo1234"})
+    assert r.status_code == 429
+    login("dr.hassan")  # other accounts are not affected
+    alerts = client.get("/api/audit/alerts", headers=login("auditor")).json()
+    assert any("dr.omar" in a["message"] for a in alerts)
+
+
+def test_emergency_review_flow(client, login):
+    h, ha = login("dr.sara"), login("auditor")
+    sid = activate(client, h).json()["id"]
+    text = {"text": "المريض فاقد للوعي واحتجت فصيلة الدم والحساسية"}
+    assert client.post(f"/api/emergency/{sid}/justify", json=text, headers=h).status_code == 400  # still active
+    client.post(f"/api/admin/emergency-sessions/{sid}/revoke", headers=login("admin"))
+    assert client.post(f"/api/emergency/{sid}/justify", json={"text": "قصير"}, headers=h).status_code == 400
+    assert client.post(f"/api/emergency/{sid}/justify", json=text, headers=login("dr.ali")).status_code == 404
+    assert client.post(f"/api/emergency/{sid}/justify", json=text, headers=h).status_code == 200
+    assert client.post(f"/api/audit/reviews/{sid}", json={"approve": False}, headers=ha).status_code == 400  # note needed
+    assert client.post(f"/api/audit/reviews/{sid}", json={"approve": False, "note": "المبرر غير كافٍ"}, headers=ha).status_code == 200
+    assert client.post(f"/api/emergency/{sid}/justify", json=text, headers=h).status_code == 200  # resubmit
+    assert client.post(f"/api/audit/reviews/{sid}", json={"approve": True}, headers=ha).status_code == 200
+    mine = client.get("/api/emergency/reviews/mine", headers=h).json()
+    assert [x for x in mine if x["id"] == sid][0]["review_status"] == "approved"
+    assert client.get("/api/audit/verify", headers=ha).json()["ok"] is True
+
+
+def test_assigned_doctor_is_notified(client, login):
+    activate(client, login("dr.sara"), "P-1001")
+    mine = client.get("/api/emergency/notifications", headers=login("dr.ahmed")).json()
+    assert any(n["patient_code"] == "P-1001" and "سارة" in n["doctor"] for n in mine)
+    other = client.get("/api/emergency/notifications", headers=login("dr.zainab")).json()
+    assert all(n["patient_code"] != "P-1001" for n in other)
+
+
+def test_recomputing_hash_without_secret_is_detected(client):
+    import hashlib, json
+    from app.audit import verify_chain
+    with SessionLocal() as db:
+        r = db.query(AuditLog).order_by(AuditLog.id.desc()).first()
+        r.details = "forged"
+        r.hash = hashlib.sha256(json.dumps([r.prev_hash, r.ts, r.actor_id, r.actor_name, r.patient_code, r.event, r.details],
+                                           ensure_ascii=False).encode()).hexdigest()
+        rid = r.id
+        db.commit()
+    with SessionLocal() as db:
+        assert verify_chain(db) == {"ok": False, "broken_at": rid}
+
+
+def test_security_headers(client):
+    r = client.get("/api/health")
+    assert r.headers["x-content-type-options"] == "nosniff" and r.headers["x-frame-options"] == "DENY"
+    assert r.headers["cache-control"] == "no-store"

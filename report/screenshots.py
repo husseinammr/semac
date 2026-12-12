@@ -1,94 +1,109 @@
-"""Drives the demo scenario with Playwright and saves screenshots for the report."""
-import time, json, urllib.request
-from playwright.sync_api import sync_playwright, expect
+"""Runs the whole demo scenario with Playwright on a FRESH database, saves screenshots and results.json.
 
-BASE = "http://localhost:5173"
+Usage: start the single-service server (npm run build, then uvicorn on port 8000) and run this file.
+"""
+import json
+from playwright.sync_api import sync_playwright
+
+B = "http://localhost:8000"
 OUT = "screenshots/"
+results = []
 
 
-def quick(page, label):
-    page.goto(BASE + "/login")
-    page.get_by_role("button", name=label).click()
-    page.wait_for_url(lambda u: "/login" not in u)
-    page.wait_for_timeout(600)
-
-
-def shot(page, name):
-    page.wait_for_timeout(500)
-    page.screenshot(path=OUT + name + ".png")
-    print("saved", name)
-
-
-def api(method, path, token, body=None):
-    req = urllib.request.Request("http://localhost:8000/api" + path, method=method,
-                                 data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
-    return json.load(urllib.request.urlopen(req))
+def ok(step, expected):
+    results.append([step, expected])
+    print("PASS", len(results))
 
 
 with sync_playwright() as p:
-    b = p.chromium.launch()
-    ctx = lambda: b.new_context(viewport={"width": 1400, "height": 860}, locale="ar-IQ")
-    # ---- login page
-    c0 = ctx(); pg = c0.new_page(); pg.goto(BASE + "/login"); shot(pg, "01_login")
+    br = p.chromium.launch()
 
-    # ---- admin sets 1 minute for demo
-    ca = ctx(); adm = ca.new_page(); quick(adm, "مدير النظام")
-    adm.get_by_role("button", name="الإعدادات").click()
-    adm.get_by_role("button", name="دقيقة واحدة (للعرض)").click(); adm.wait_for_timeout(500)
-    shot(adm, "08_admin_settings")
+    def page():
+        c = br.new_context(viewport={"width": 1280, "height": 800}, locale="ar-IQ", accept_downloads=True)
+        pg = c.new_page()
+        pg.on("dialog", lambda d: d.accept())
+        return pg
 
-    # ---- normal doctor
-    cd = ctx(); doc = cd.new_page(); quick(doc, "طبيب (Doctor)")
-    shot(doc, "02_doctor_dashboard")
-    doc.get_by_role("button", name="فتح السجل").first.click()
-    doc.wait_for_selector("text=سجل كامل"); shot(doc, "03_record_full")
-    doc.goto(BASE + "/patients/P-1010"); doc.wait_for_selector("text=ليس لديك صلاحية")
-    assert doc.get_by_text("وصول طارئ").count() == 0 or not doc.get_by_role("button", name="🚨 وصول طارئ").count()
-    shot(doc, "04_denied_normal_doctor")
+    def shot(pg, name, sel=None):
+        pg.add_style_tag(content=".fixed.top-12{display:none!important}")
+        pg.wait_for_timeout(500)
+        if sel:
+            pg.locator(sel).first.scroll_into_view_if_needed()
+            pg.evaluate("window.scrollBy(0,-20)")
+        pg.screenshot(path=OUT + name + ".png")
 
-    # ---- emergency doctor
-    ce = ctx(); em = ce.new_page(); quick(em, "طبيب طوارئ")
-    em.goto(BASE + "/patients/P-1001"); em.wait_for_selector("text=ليس لديك صلاحية")
-    shot(em, "05_denied_emergency_button")
-    em.get_by_role("button", name="🚨 وصول طارئ").click()
-    em.get_by_text("حادث مروري").click(); shot(em, "06_emergency_modal")
-    em.get_by_role("button", name="تأكيد الوصول الطارئ").click()
-    em.wait_for_selector("text=وضع الطوارئ"); em.wait_for_timeout(1500)
-    assert em.get_by_text("استئصال").count() == 0  # no history in emergency mode
-    shot(em, "07_emergency_record")
-    em.get_by_role("button", name="طلب تمديد").click()
-    em.get_by_placeholder("سبب التمديد").fill("المريض لا يزال فاقداً للوعي وبحاجة لمزيد من الوقت")
-    shot(em, "07b_extend_modal")
-    em.get_by_role("button", name="تأكيد التمديد").click(); em.wait_for_timeout(800)
+    def login(name):
+        pg = page()
+        pg.goto(B + "/login")
+        pg.get_by_role("button", name=name).click()
+        pg.wait_for_url(lambda u: "/login" not in u)
+        pg.wait_for_timeout(500)
+        return pg
 
-    # ---- admin sees the session
-    adm.get_by_role("button", name="الجلسات الطارئة النشطة").click(); adm.wait_for_timeout(3500)
-    shot(adm, "09_admin_sessions")
-    adm.get_by_role("button", name="إدارة المستخدمين").click(); shot(adm, "10_admin_users")
+    g = page(); g.goto(B + "/login"); g.wait_for_timeout(600); shot(g, "01_login")
 
-    # ---- auditor (extra activations for alert demo, via API)
-    tok = em.evaluate("localStorage.getItem('semac_token')")
-    for code in ["P-1002", "P-1003", "P-1004"]:
-        api("POST", "/emergency/activate", tok, {"patient_code": code, "reason_type": "critical", "reason_text": ""})
-    cu = ctx(); au = cu.new_page(); quick(au, "مدقق أمني")
-    au.get_by_role("button", name="فحص سلامة سجل التدقيق").click(); au.wait_for_selector("text=السجل سليم")
-    shot(au, "11_audit_ok")
-    au.get_by_role("button", name="محاكاة تلاعب").click(); au.wait_for_timeout(500)
-    au.get_by_role("button", name="فحص سلامة سجل التدقيق").click(); au.wait_for_selector("text=تم اكتشاف تلاعب")
-    shot(au, "12_audit_tamper")
-    au.get_by_role("button", name="استعادة").click(); au.wait_for_timeout(500)
-    au.get_by_role("button", name="فحص سلامة سجل التدقيق").click(); au.wait_for_selector("text=السجل سليم")
+    adm = login("مدير النظام")
+    adm.wait_for_timeout(3500)
+    doc = login("د. أحمد الجبوري"); shot(doc, "02_doctor_dashboard")
+    doc.goto(B + "/patients/P-1010"); doc.wait_for_selector("text=ليس لديك صلاحية")
+    assert doc.get_by_role("button", name="🚨 وصول طارئ").count() == 0
+    shot(doc, "03_denied_normal_doctor")
+    ok("طبيب عادي يفتح مريضاً غير مسند", "قفل أحمر ورسالة رفض دون زر طوارئ")
 
-    # ---- wait for expiry (1 minute + 1 extension = ~2 min) on the emergency page
-    em.wait_for_selector("text=انتهت صلاحية الوصول الطارئ", timeout=180000)
-    shot(em, "13_expired")
-    em.get_by_role("button", name="إعادة محاولة فتح السجل").click()
-    em.wait_for_selector("text=ليس لديك صلاحية"); shot(em, "14_reopen_denied")
+    em = login("د. سارة التميمي")
+    em.goto(B + "/patients/P-1001"); em.wait_for_selector("text=ليس لديك صلاحية"); shot(em, "04_denied_emergency_button")
+    em.get_by_role("button", name="🚨 وصول طارئ").click(); em.get_by_text("حادث مروري").click(); shot(em, "05_emergency_modal")
+    em.get_by_role("button", name="تأكيد الوصول الطارئ").click(); em.wait_for_selector("text=وضع الطوارئ")
+    assert em.get_by_text("استئصال").count() == 0
+    shot(em, "06_emergency_record")
+    ok("طبيب طوارئ يفعّل الوصول مع سبب", "أقسام حرجة فقط مع شريط وعدّاد، والتاريخ مقفل")
 
-    au.reload(); au.wait_for_timeout(1200); shot(au, "15_audit_full")
-    pg = c0.new_page(); quick(pg, "مدير النظام"); pg.goto(BASE + "/how"); shot(pg, "16_how")
-    adm.get_by_role("button", name="الإعدادات").click()
-    adm.get_by_label if False else None
-    adm.locator("input[type=number]").fill("10"); adm.get_by_role("button", name="حفظ").click()
-    b.close()
+    adm.wait_for_selector("text=تفعيل طوارئ جديد", timeout=10000); shot(adm, "07_admin_live")
+    ok("المدير يراقب الجلسات", "تنبيه فوري وظهور الجلسة في الجدول")
+
+    doc.goto(B + "/doctor"); doc.wait_for_selector("text=وصول طارئ إلى مرضاك"); shot(doc, "08_owner_notified")
+    ok("الطبيب المسؤول عن المريض", "يصله إشعار بمن فتح السجل وسببه")
+
+    adm.get_by_role("button", name="إلغاء فوري").click()
+    em.wait_for_selector("text=تم إلغاء الوصول الطارئ", timeout=12000); shot(em, "09_revoked")
+    em.get_by_role("button", name="إعادة محاولة فتح السجل").click(); em.wait_for_selector("text=ليس لديك صلاحية")
+    ok("المدير يلغي الجلسة ثم يعيد الطبيب الفتح", "إغلاق فوري للسجل ورفض إعادة الفتح")
+
+    em.goto(B + "/doctor"); em.wait_for_selector("text=مراجعة جلساتي الطارئة")
+    em.get_by_placeholder("اكتب مبرر الوصول").first.fill("المريض مصاب بحادث مروري وكان فاقداً للوعي، واحتجت معرفة الحساسية قبل العلاج.")
+    shot(em, "10_justification", "text=مراجعة جلساتي الطارئة")
+    em.get_by_role("button", name="إرسال").first.click(); em.wait_for_selector("text=بانتظار المدقق")
+    ok("طبيب الطوارئ يرسل مبرر الوصول", "تتحول الحالة إلى «بانتظار المدقق»")
+
+    au = login("مدقق أمني"); au.wait_for_selector("text=النشاط خلال آخر 7 أيام"); au.wait_for_timeout(800); shot(au, "11_audit_charts")
+    queue = au.locator(".card", has_text="المراجعة اللاحقة للوصول الطارئ")
+    queue.screenshot(path=OUT + "12_review_queue.png")
+    queue.get_by_title("اعتماد").first.click(); queue.get_by_text("معتمد").nth(1).wait_for()
+    ok("المدقق يراجع المبرر ويعتمده", "تتغير الحالة إلى «معتمد» ويُسجَّل القرار")
+    au.evaluate("window.scrollTo(0,0)")
+    au.get_by_role("button", name="فحص سلامة سجل التدقيق").click(); au.wait_for_selector("text=✅ السجل سليم")
+    au.get_by_role("button", name="محاكاة تلاعب").click(); au.wait_for_timeout(600)
+    au.get_by_role("button", name="فحص سلامة سجل التدقيق").click(); au.wait_for_selector("text=❌ تم اكتشاف تلاعب"); shot(au, "13_audit_tamper")
+    au.get_by_role("button", name="استعادة").click(); au.wait_for_timeout(600)
+    ok("المدقق: فحص ثم محاكاة تلاعب ثم فحص", "«السجل سليم» ثم «تم اكتشاف تلاعب في السجل رقم X»")
+
+    bad = page(); bad.goto(B + "/login")
+    for _ in range(6):
+        bad.get_by_placeholder("اسم المستخدم").fill("dr.karim")
+        bad.get_by_placeholder("كلمة المرور").fill("wrong-password")
+        bad.get_by_role("button", name="دخول", exact=True).click()
+        bad.wait_for_timeout(700)
+    bad.wait_for_selector("text=تم قفل الحساب", state="attached")
+    bad.screenshot(path=OUT + "14_lockout.png")
+    ok("ست محاولات دخول بكلمة مرور خاطئة", "قفل الحساب مؤقتاً وظهور تنبيه للمدقق")
+
+    adm.get_by_role("button", name="إدارة المستخدمين").click(); shot(adm, "15_admin_users")
+
+    ahmed = login("د. أحمد الجبوري"); ahmed.get_by_placeholder("بحث ذكي").fill("سكري"); ahmed.wait_for_timeout(700); shot(ahmed, "16_smart_search")
+    ahmed.get_by_role("button", name="الوضع الداكن").click(); ahmed.get_by_role("button", name="وضع العرض").click(); shot(ahmed, "17_dark_demo")
+
+    how = login("مدير النظام"); how.goto(B + "/how"); shot(how, "18_how")
+    br.close()
+
+json.dump(results, open(OUT + "results.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+print("ALL PASSED", len(results))

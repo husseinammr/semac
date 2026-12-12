@@ -59,7 +59,8 @@ export default function Layout({ children }: { children: ReactNode }) {
             <button onClick={() => { logout(); nav("/login"); }} className="w-full flex items-center justify-center gap-2 rounded-xl py-2 bg-white/10 hover:bg-white/20 transition">
               <LogOut size={18} /> تسجيل الخروج
             </button>
-            <div className="text-[10px] text-blue-300 text-center pt-1">نموذج تعليمي — بيانات وهمية</div>
+            <div className="text-[11px] text-blue-200 text-center pt-1 leading-5">إعداد: هبة ماجد ورسل كريم<br />إشراف: د. أزهار حسن</div>
+            <div className="text-[10px] text-blue-300 text-center">نموذج تعليمي — بيانات وهمية</div>
           </div>
         </aside>
         <main className="flex-1 min-w-0">{children}</main>

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Users, Siren, Search, FolderOpen, Activity } from "lucide-react";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { Notifications, MyReviews } from "../components/Reviews";
 
 export default function DoctorDashboard() {
   const { user } = useAuth();
@@ -25,6 +26,8 @@ export default function DoctorDashboard() {
         <Stat icon={Siren} label="الجلسات الطارئة اليوم" value={stats?.emergency_today} cls="bg-red-50 text-red-600" />
         <Stat icon={Activity} label="جلسات طارئة نشطة" value={stats?.active_emergency} cls="bg-orange-50 text-orange-600" />
       </div>
+      <Notifications />
+      {user?.role === "emergency_doctor" && <MyReviews />}
       <div className="card">
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <h2 className="font-extrabold text-lg">مرضاي</h2>

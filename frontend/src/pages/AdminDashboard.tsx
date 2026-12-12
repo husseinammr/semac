@@ -87,6 +87,7 @@ function Sessions({ rows, at, reload }: { rows: any[]; at: number; reload: () =>
   const toast = useToast();
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(t); }, []);
   const revoke = async (id: number) => {
+    if (!confirm("سيتم إلغاء الوصول الطارئ فوراً وإغلاق السجل عند الطبيب. متابعة؟")) return;
     try { await api(`/admin/emergency-sessions/${id}/revoke`, { method: "POST" }); toast("تم إلغاء الجلسة فوراً", "success"); reload(); }
     catch (e: any) { toast(e.message, "error"); }
   };

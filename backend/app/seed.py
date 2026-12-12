@@ -2,10 +2,11 @@
 import random
 from datetime import timedelta
 from sqlalchemy.orm import Session
-from .models import User, Patient, Setting, AuditLog
+from .models import User, Patient, Setting, AuditLog, EmergencySession, EmergencyReview
 from .security import hash_password
 from .audit import compute_hash, GENESIS
 from .util import utcnow
+from .db import DATA_VERSION
 
 DEMO_PASSWORD = "demo1234"
 
@@ -173,6 +174,7 @@ def seed(db: Session):
         db.add(p)
         patients.append(p)
     db.add(Setting(key="emergency_minutes", value="10"))
+    db.add(Setting(key="data_version", value=DATA_VERSION))
     db.flush()
 
     # past audit history, chained with SHA-256 and inserted in ONE commit (fast on remote DBs)
@@ -184,4 +186,21 @@ def seed(db: Session):
         h = compute_hash(prev, ts, aid, aname, code, event, details)
         db.add(AuditLog(ts=ts, actor_id=aid, actor_name=aname, patient_code=code, event=event, details=details, prev_hash=prev, hash=h))
         prev = h
+
+    by_code = {p.code: p for p in patients}
+    now = utcnow()
+    def ended(doc, code, days, hour, rtype):
+        start = (now - timedelta(days=days)).replace(hour=hour, minute=0, second=0, microsecond=0)
+        s = EmergencySession(doctor_id=users[doc].id, patient_id=by_code[code].id, reason_type=rtype, reason="",
+                             started_at=start, expires_at=start + timedelta(minutes=10), status="expired")
+        db.add(s)
+        db.flush()
+        return s
+    a = ended("dr.sara", "P-1003", 6, 2, "accident")
+    b = ended("dr.ali", "P-1016", 5, 22, "unconscious")
+    ended("dr.rana", "P-1012", 1, 15, "other")  # no justification yet
+    db.add(EmergencyReview(session_id=a.id, submitted_at=a.expires_at, status="approved", reviewed_at=a.expires_at,
+                           justification="مصاب بحادث مروري ويتناول الوارفارين، احتجت معرفة الأدوية قبل أي تدخل."))
+    db.add(EmergencyReview(session_id=b.id, submitted_at=b.expires_at, status="submitted",
+                           justification="وصل فاقداً للوعي، راجعت أدوية السكري والحساسية لاستبعاد هبوط السكر."))
     db.commit()

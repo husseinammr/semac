@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ShieldCheck, ShieldAlert, FlaskConical, Undo2, BellRing, Filter, Download, Printer, BarChart3 } from "lucide-react";
 import { api, EVENTS, fmtTime, getToken } from "../api";
 import { useToast } from "../components/Toast";
+import { ReviewQueue } from "../components/Reviews";
 
 export default function AuditorDashboard() {
   const toast = useToast();
@@ -51,6 +52,8 @@ export default function AuditorDashboard() {
       </div>
 
       {stats && <Charts s={stats} />}
+
+      <ReviewQueue />
 
       <div className="card mb-5">
         <h2 className="font-extrabold flex items-center gap-2 mb-3"><BellRing size={19} className="text-orange-500" /> تنبيهات مشبوهة</h2>
