@@ -8,3 +8,5 @@ __pycache__/
 report/SEMAC_Report_check.pdf
 .vercel/
 /*.jfif
+~$*
+report/SEMAC_Report_10.docx
